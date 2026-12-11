@@ -1,22 +1,41 @@
-"""Pair rainfall observations with forecasts at the stations.
+"""
+Description:
+  Pairs rainfall observations with forecasts at the stations. For each forecast
+  dataset, base date and lead time, the script:
+    - reads the rainfall observations accumulated over [step - acc, step] and keeps
+      the stations with a valid observation;
+    - reads the forecast rainfall for the same period at the grid point nearest to
+      each station (for forecasts accumulated from t+0, as the difference of the two
+      steps) and converts it to mm.
+  The paths of the forecast and observation files, and how to read them, come from
+  datasets.yaml in the code directory.
 
-For each forecast dataset, base date and lead time, the script:
-  - reads the rainfall observations accumulated over [step - ACC, step] and keeps
-    the stations with a valid observation;
-  - reads the forecast rainfall for the same period at the grid point nearest to
-    each station (for forecasts accumulated from t+0, as the difference of the two
-    steps) and converts it to mm.
-The paths of the forecast and observation files, and how to read them, come from
-datasets.yaml in the code directory. A lead time is skipped if a file is missing
-or cannot be read. Pairs already computed are not recomputed.
+Usage:
+  python3 pair_obs_fc.py <code_dir> <base_date_start> <base_date_end> <base_time> <acc> <steps> <fc_datasets> <obs_dataset>
+  e.g. python3 pair_obs_fc.py /home/gbr5213/code/verification 20260401 20260430 0 24 24:360:24 ens,aifs_ens,ecpoint stvl
+  Usually run one month per job through submit_pair_obs_fc.sh.
 
-Output (one file per dataset, base date and lead time):
-  OUT_DIR/tp_<ACC>h/<dataset>/<YYYYMMDDHH>/pairs_<dataset>_<YYYYMMDD>_<HH>_<step:03d>.parquet
-  with one row per station and the columns stnid, latitude, longitude, obs, and one
-  column per forecast value in mm, named by the dataset prefix in datasets.yaml and
-  the member or percentile number (e.g. m0..m50 for ens, p1..p99 for ecpoint).
+Input parameters (from the command line):
+  code_dir (string): directory containing pair_obs_fc.py and datasets.yaml.
+  base_date_start (string, YYYYMMDD format): first forecast base date.
+  base_date_end (string, YYYYMMDD format): last forecast base date.
+  base_time (integer, 0-23, in UTC hours): forecast run time.
+  acc (integer, in hours): accumulation period.
+  steps (string, first:last:disc, in hours): end steps of the accumulation periods (e.g. "24:360:24", from 24 to 360, every 24 hours).
+  fc_datasets (string, comma-separated, no spaces): forecast datasets in datasets.yaml (e.g. "ens,aifs_ens,ecpoint").
+  obs_dataset (string): observation dataset in datasets.yaml (e.g. "stvl").
 
-Usually run one month per job through submit_pair_obs_fc.sh.
+Output:
+  /ec/vol/ecpoint/verif/pairs_obs_fc/tp_<acc>h/<dataset>/<YYYYMMDDHH>/
+      pairs_<dataset>_<YYYYMMDD>_<HH>_<step:03d>.parquet
+  One file per dataset, base date and lead time, with one row per station and the
+  columns stnid, latitude, longitude, obs, and one column per forecast value in mm,
+  named by the dataset prefix in datasets.yaml and the member or percentile number
+  (e.g. m0..m50 for ens, p1..p99 for ecpoint).
+
+Notes:
+  - A lead time is skipped if a file is missing or cannot be read.
+  - Pairs already computed are skipped, so a failed run can simply be repeated.
 """
 import os
 import sys
@@ -27,49 +46,30 @@ import pandas as pd
 import yaml
 import metview as mv
 
-# Command line (all the input parameters)
-USAGE = ("Usage: python3 pair_obs_fc.py <code dir> <first base date YYYYMMDD> <last base date YYYYMMDD> <base time HH> <ACC hours> "
-         "<last step end: first:last:by> <datasets, comma-separated> <obs dataset>\n"
-         "Example: python3 pair_obs_fc.py /home/gbr5213/code/verif 20260401 20260430 0 24 24:360:24 ens,aifs_ens,ecpoint stvl")
+# --------------------------- #
+# INPUT PARAMETERS #
+# --------------------------- #
+usage = ("Usage: python3 pair_obs_fc.py <code_dir> <base_date_start> <base_date_end> <base_time> <acc> <steps> <fc_datasets> <obs_dataset>\n"
+         "Example: python3 pair_obs_fc.py /home/gbr5213/code/verification 20260401 20260430 0 24 24:360:24 ens,aifs_ens,ecpoint stvl")
 if len(sys.argv) != 9:
-    sys.exit(USAGE)
-ROOT_DIR = sys.argv[1]  # directory of the code, with datasets.yaml (CODE_DIR in submit_pair_obs_fc.sh)
-BASE_DATE_START, BASE_DATE_END, OBS_DATASET = sys.argv[2], sys.argv[3], sys.argv[8]
-DATASETS = [d for d in sys.argv[7].split(",") if d]
+    sys.exit(usage)
+code_dir = sys.argv[1]
+base_date_start = sys.argv[2]
+base_date_end = sys.argv[3]
+steps = sys.argv[6]
+fc_datasets = [d for d in sys.argv[7].split(",") if d]
+obs_dataset = sys.argv[8]
 try:
-    BASE_TIME, ACC = int(sys.argv[4]), int(sys.argv[5])
-    first, last, by = (int(x) for x in sys.argv[6].split(":"))
+    base_time = int(sys.argv[4])
+    acc = int(sys.argv[5])
+    first, last, disc = (int(x) for x in steps.split(":"))
 except ValueError:
-    sys.exit("BASE_TIME and ACC must be integers (hours) and the steps must be first:last:by, e.g. 24:360:24\n" + USAGE)
-STEP_END_LIST = list(range(first, last + 1, by))
-if not STEP_END_LIST:
-    sys.exit(f"Empty list of steps from '{sys.argv[6]}'")
-
-# Where the data are and how to read them
-CONFIG_FILE = f"{ROOT_DIR}/datasets.yaml"
-with open(CONFIG_FILE) as f:
-    config = yaml.safe_load(f)
-unknown = [d for d in DATASETS if d not in config["datasets"]]
-if unknown:
-    sys.exit(f"Unknown dataset(s) {', '.join(unknown)}. Available: {', '.join(config['datasets'])}")
-if OBS_DATASET not in config["observations"]:
-    sys.exit(f"Unknown observation dataset '{OBS_DATASET}'. Available: {', '.join(config['observations'])}")
-DATA_DIR, DATASET_CONFIG, OBS_CONFIG = config["data_dir"], config["datasets"], config["observations"][OBS_DATASET]
-if OBS_CONFIG["type"] != "point":
-    sys.exit(f"Observation dataset {OBS_DATASET} is of type {OBS_CONFIG['type']}: only point observations are supported")
-OBS_FILE = OBS_CONFIG["obs_file"]
-
-base_date_list = pd.date_range(f"{BASE_DATE_START} {BASE_TIME:02d}:00", f"{BASE_DATE_END} {BASE_TIME:02d}:00", freq="D")
-
-# Where the outputs will be stored
-OUT_DIR = "/ec/vol/ecpoint/verif/pairs_obs_fc"
-print(f"Pairing {', '.join(DATASETS)} {ACC}-hourly rainfall forecasts with the {OBS_DATASET} observations")
-print(f"Forecast base dates from {base_date_list[0]:%Y-%m-%d} to {base_date_list[-1]:%Y-%m-%d}. "
-      f"Run time at {BASE_TIME:02d} UTC. "
-      f"Lead times up to t+{STEP_END_LIST[-1]}, every {by} hours.")
-print(f"Output directory: {OUT_DIR}/tp_{ACC}h/\n")
+    sys.exit("base_time and acc must be integers (hours) and the steps must be first:last:disc, e.g. 24:360:24\n" + usage)
 
 
+# ----------- #
+# FUNCTIONS #
+# ----------- #
 def make_dirs(path):
     """Create the directory path and any missing parent, each with 775 permissions.
     os.makedirs alone is not enough: its mode is reduced by the user's umask, so each new directory is chmod-ed."""
@@ -88,7 +88,7 @@ def fc_groups(cfg, base, step_s, step_f):
     def group(**kw):
         files = cfg["fc_file"]
         files = [files] if isinstance(files, str) else files
-        return [f.format(data_dir=DATA_DIR, base=base, acc=ACC, **kw) for f in files]
+        return [f.format(data_dir=data_dir, base=base, acc=acc, **kw) for f in files]
     if cfg.get("period_files"):  # one file per accumulation period
         return [group(start=step_s, end=step_f, step=step_f)], []
     plus = [group(step=step_f)]
@@ -112,27 +112,60 @@ def read_group(paths):
     return fs[0] if len(fs) == 1 else mv.merge(*fs)
 
 
-# Pair the forecasts and the observations for each dataset, base date and lead time
-for dataset in DATASETS:
+# -------- #
+# MAIN #
+# -------- #
 
-    cfg = DATASET_CONFIG[dataset]
+# Lead times and base dates
+step_end_list = list(range(first, last + 1, disc))
+if not step_end_list:
+    sys.exit(f"Empty list of steps from '{steps}'")
+base_date_list = pd.date_range(f"{base_date_start} {base_time:02d}:00", f"{base_date_end} {base_time:02d}:00", freq="D")
+
+# Where the data are and how to read them
+with open(f"{code_dir}/datasets.yaml") as f:
+    config = yaml.safe_load(f)
+unknown = [d for d in fc_datasets if d not in config["datasets"]]
+if unknown:
+    sys.exit(f"Unknown dataset(s) {', '.join(unknown)}. Available: {', '.join(config['datasets'])}")
+if obs_dataset not in config["observations"]:
+    sys.exit(f"Unknown observation dataset '{obs_dataset}'. Available: {', '.join(config['observations'])}")
+data_dir = config["data_dir"]
+dataset_config = config["datasets"]
+obs_config = config["observations"][obs_dataset]
+if obs_config["type"] != "point":
+    sys.exit(f"Observation dataset {obs_dataset} is of type {obs_config['type']}: only point observations are supported")
+obs_file = obs_config["obs_file"]
+
+# Where the outputs will be stored
+out_dir = "/ec/vol/ecpoint/verif/pairs_obs_fc"
+print(f"Pairing {', '.join(fc_datasets)} {acc}-hourly rainfall forecasts with the {obs_dataset} observations")
+print(f"Forecast base dates from {base_date_list[0]:%Y-%m-%d} to {base_date_list[-1]:%Y-%m-%d}. "
+      f"Run time at {base_time:02d} UTC. "
+      f"Lead times up to t+{step_end_list[-1]}, every {disc} hours.")
+print(f"Output directory: {out_dir}/tp_{acc}h/\n")
+
+# Pair the forecasts and the observations for each dataset, base date and lead time
+for dataset in fc_datasets:
+
+    cfg = dataset_config[dataset]
 
     for base_date in base_date_list:
 
         t0 = time.time()
         done, skipped = 0, []
 
-        for step_f in STEP_END_LIST:
+        for step_f in step_end_list:
 
-            step_s = step_f - ACC
-            path_out = (f"{OUT_DIR}/tp_{ACC}h/{dataset}/{base_date:%Y%m%d%H}/"
+            step_s = step_f - acc
+            path_out = (f"{out_dir}/tp_{acc}h/{dataset}/{base_date:%Y%m%d%H}/"
                         f"pairs_{dataset}_{base_date:%Y%m%d}_{base_date:%H}_{step_f:03d}.parquet")
             if os.path.exists(path_out):
                 continue
 
             # Input files: the observations and the forecast groups to add (+) and subtract (-).
             # A group is the list of GRIB files holding one set of fields (e.g. control + perturbed members).
-            path_obs = OBS_FILE.format(data_dir=DATA_DIR, acc=ACC, vt=base_date + timedelta(hours=step_f))
+            path_obs = obs_file.format(data_dir=data_dir, acc=acc, vt=base_date + timedelta(hours=step_f))
             plus, minus = fc_groups(cfg, base_date, step_s, step_f)
             paths = [path_obs] + [p for g in plus + minus for p in g]
             if not all(os.path.exists(p) for p in paths):

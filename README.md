@@ -38,7 +38,7 @@ To plot the verification results, run `plot_[score]_[plot-type].py` for the scor
 
 | Script | Plot |
 |---|---|
-| `plot_crps_leadtime.py` | Mean CRPS against lead time, over a lat/lon domain |
+| `plot_crps_timeseries.py` | Mean CRPS against lead time, over a lat/lon domain |
 | `plot_rel_diagram.py` | Reliability diagrams, one figure per lead time |
 
 ```bash

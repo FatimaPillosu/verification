@@ -1,4 +1,4 @@
-# Where the rainfall data (forecasts and observations) are and how to read them. Used by pair_obs_fc.py.
+# Where the rainfall data (forecasts and observations) are and how to read them. Used by pair_obs_fc.py and the plot_ scripts.
 # Placeholders filled in by the script: {data_dir}, {base} (forecast base date), {step} (forecast step, hours),
 # {acc} (accumulation period, hours), {vt} (valid time = end of the accumulation period).
 #   acc_from_t0 : true if the forecast fields are accumulated from t+0 (the period is the difference of two steps)
@@ -8,6 +8,7 @@
 #   fixed_numbers : only for GRIBs without a "number" key
 #   fc_file     : a path pattern, or a list of patterns whose files are merged into one fieldset (e.g. control + perturbed)
 #   period_files : true if each file holds one period, named by {start}-{end} (end = step)
+#   colour      : colour of the dataset in the plots (only needed for the datasets you plot)
 
 data_dir: /ec/vol/ecpoint
 
@@ -26,6 +27,7 @@ datasets:
     acc_from_t0: true
     factor: 1000
     prefix: m
+    colour: "#04B5A1"
   aifs_single:  # AIFS deterministic, rainfall in kg m-2 (= mm), no "number" key in the GRIB: stored as m0
     fc_file: "{data_dir}/fc/aifs_single/{base:%Y}/{base:%Y%m%d%H}/tp_{base:%Y%m%d}_{base:%H}_{step}.grib"
     acc_from_t0: true
@@ -37,6 +39,7 @@ datasets:
     acc_from_t0: true
     factor: 1
     prefix: m
+    colour: "#F13E5B"
   ecpoint:  # ecPoint, 99 percentiles of the rainfall accumulated over the period (one dataset per accumulation), in m
     fc_file: "{data_dir}/fc/ecpoint_pt/tp_{acc}h/{base:%Y}/{base:%Y%m%d%H}/tp_{base:%Y%m%d}_{base:%H}_{start}-{end}.grib"
     period_files: true
@@ -44,6 +47,7 @@ datasets:
     acc_from_t0: false
     factor: 1000
     prefix: p
+    colour: "#FF8303"
   ecpoint_old:  # ecPoint, old operational output (fc_old, 2025, 12h accumulation only), one file per period named by its end step
     fc_file: "{data_dir}/fc_old/ens_ecpoint/tp_{acc}h/0001/{base:%Y%m%d%H}/Pt_BiasCorr_RainPERC/Pt_BC_PERC_{acc:03d}_{base:%Y%m%d}_{base:%H}_{end:03d}.grib"
     period_files: true
