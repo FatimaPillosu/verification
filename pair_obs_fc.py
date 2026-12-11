@@ -1,3 +1,23 @@
+"""Pair rainfall observations with forecasts at the stations.
+
+For each forecast dataset, base date and lead time, the script:
+  - reads the rainfall observations accumulated over [step - ACC, step] and keeps
+    the stations with a valid observation;
+  - reads the forecast rainfall for the same period at the grid point nearest to
+    each station (for forecasts accumulated from t+0, as the difference of the two
+    steps) and converts it to mm.
+The paths of the forecast and observation files, and how to read them, come from
+datasets.yaml in the code directory. A lead time is skipped if a file is missing
+or cannot be read. Pairs already computed are not recomputed.
+
+Output (one file per dataset, base date and lead time):
+  OUT_DIR/tp_<ACC>h/<dataset>/<YYYYMMDDHH>/pairs_<dataset>_<YYYYMMDD>_<HH>_<step:03d>.parquet
+  with one row per station and the columns stnid, latitude, longitude, obs, and one
+  column per forecast value in mm, named by the dataset prefix in datasets.yaml and
+  the member or percentile number (e.g. m0..m50 for ens, p1..p99 for ecpoint).
+
+Usually run one month per job through submit_pair_obs_fc.sh.
+"""
 import os
 import sys
 import time
@@ -13,7 +33,7 @@ USAGE = ("Usage: python3 pair_obs_fc.py <code dir> <first base date YYYYMMDD> <l
          "Example: python3 pair_obs_fc.py /home/gbr5213/code/verif 20260401 20260430 0 24 24:360:24 ens,aifs_ens,ecpoint stvl")
 if len(sys.argv) != 9:
     sys.exit(USAGE)
-ROOT_DIR = sys.argv[1]  # directory of the code, with datasets.yaml (CodeDir in submit_pair_obs_fc.sh)
+ROOT_DIR = sys.argv[1]  # directory of the code, with datasets.yaml (CODE_DIR in submit_pair_obs_fc.sh)
 BASE_DATE_START, BASE_DATE_END, OBS_DATASET = sys.argv[2], sys.argv[3], sys.argv[8]
 DATASETS = [d for d in sys.argv[7].split(",") if d]
 try:

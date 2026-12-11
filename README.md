@@ -8,7 +8,7 @@ The scripts in this directory should be run in the following order.
 
 ## 2. `submit_pair_obs_fc.sh`: pair forecasts with observations
 
-`submit_pair_obs_fc.sh` sends jobs to the HPC (one job per month) that run `pair_obs_fc.py`. That script pairs each forecast with the observations at the stations. Set the INPUT PARAMETERS at the top of `submit_pair_obs_fc.sh` (year, months, base time, accumulation period, steps, forecast and observation datasets), then run on ECS:
+`submit_pair_obs_fc.sh` sends jobs to the HPC (one job per month) that run `pair_obs_fc.py`. That script pairs each forecast with the observations at the stations. Edit the settings at the top of `submit_pair_obs_fc.sh` (year, months, base time, accumulation period, steps, forecast and observation datasets), then run on ECS:
 
 ```bash
 cd $CODEDIR
