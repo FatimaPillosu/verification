@@ -1,0 +1,10 @@
+# Python bytecode cache
+__pycache__/
+*.py[cod]
+
+# Log files from the runs
+logs/
+
+# Metview desktop metadata (e.g., ._mv_iconlist_, ._mv_viewinfo_)
+._mv_*
+.metview/

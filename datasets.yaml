@@ -1,0 +1,53 @@
+# Where the rainfall data (forecasts and observations) are and how to read them. Used by pair_obs_fc.py.
+# Placeholders filled in by the script: {data_dir}, {base} (forecast base date), {step} (forecast step, hours),
+# {acc} (accumulation period, hours), {vt} (valid time = end of the accumulation period).
+#   acc_from_t0 : true if the forecast fields are accumulated from t+0 (the period is the difference of two steps)
+#   factor      : multiplies the forecast values to give mm
+#   prefix      : prefix of the forecast columns, followed by the GRIB "number" (or percentile)
+#   number_key  : GRIB key identifying each field, if not "number"
+#   fixed_numbers : only for GRIBs without a "number" key
+#   fc_file     : a path pattern, or a list of patterns whose files are merged into one fieldset (e.g. control + perturbed)
+#   period_files : true if each file holds one period, named by {start}-{end} (end = step)
+
+data_dir: /ec/vol/ecpoint
+
+# Observations. type: point (geopoints, one value per station) or grid. Named after the end of the accumulation period.
+# To add rwanda, tahmo (point) or chirps, gpcc, imerg (grid), add an entry with its file pattern.
+observations:
+  stvl:  # STVL rain gauges
+    type: point
+    obs_file: "{data_dir}/obs_pt/tp/stvl/{acc}h/{vt:%Y%m%d}/tp{acc:02d}_obs_{vt:%Y%m%d%H}.geo"
+
+datasets:
+  ens:  # IFS ensemble, control + 50 members, rainfall in m
+    fc_file:  # control (_fc) and 50 perturbed members (_pf)
+      - "{data_dir}/fc/ens/{base:%Y}/{base:%Y%m%d%H}/tp_{base:%Y%m%d}_{base:%H}_{step}_fc.grib"
+      - "{data_dir}/fc/ens/{base:%Y}/{base:%Y%m%d%H}/tp_{base:%Y%m%d}_{base:%H}_{step}_pf.grib"
+    acc_from_t0: true
+    factor: 1000
+    prefix: m
+  aifs_single:  # AIFS deterministic, rainfall in kg m-2 (= mm), no "number" key in the GRIB: stored as m0
+    fc_file: "{data_dir}/fc/aifs_single/{base:%Y}/{base:%Y%m%d%H}/tp_{base:%Y%m%d}_{base:%H}_{step}.grib"
+    acc_from_t0: true
+    factor: 1
+    prefix: m
+    fixed_numbers: [0]
+  aifs_ens:  # AIFS ensemble, 50 perturbed members (no control), rainfall in kg m-2 (= mm)
+    fc_file: "{data_dir}/fc/aifs_ens/{base:%Y}/{base:%Y%m%d%H}/tp_{base:%Y%m%d}_{base:%H}_{step}.grib"
+    acc_from_t0: true
+    factor: 1
+    prefix: m
+  ecpoint:  # ecPoint, 99 percentiles of the rainfall accumulated over the period (one dataset per accumulation), in m
+    fc_file: "{data_dir}/fc/ecpoint_pt/tp_{acc}h/{base:%Y}/{base:%Y%m%d%H}/tp_{base:%Y%m%d}_{base:%H}_{start}-{end}.grib"
+    period_files: true
+    number_key: order  # percentiles 1..99 numbered by the order of the fields in the file
+    acc_from_t0: false
+    factor: 1000
+    prefix: p
+  ecpoint_old:  # ecPoint, old operational output (fc_old, 2025, 12h accumulation only), one file per period named by its end step
+    fc_file: "{data_dir}/fc_old/ens_ecpoint/tp_{acc}h/0001/{base:%Y%m%d%H}/Pt_BiasCorr_RainPERC/Pt_BC_PERC_{acc:03d}_{base:%Y%m%d}_{base:%H}_{end:03d}.grib"
+    period_files: true
+    number_key: order  # percentiles 1..99 numbered by the order of the fields in the file
+    acc_from_t0: false
+    factor: 1000
+    prefix: p
