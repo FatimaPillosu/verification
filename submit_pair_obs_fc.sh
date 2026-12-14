@@ -33,10 +33,10 @@
 # --------------------------- #
 ACC=24
 YEAR=2026 
-MONTHS="09" 
+MONTHS="11" 
 BASE_TIME=0 
 STEPS="24:360:24"
-FC_DATASETS="ens,aifs_ens,ecpoint"
+FC_DATASETS="ecpoint"
 OBS_DATASET="stvl"
 CODE_DIR="/home/gbr5213/code/verification"
 
@@ -49,8 +49,10 @@ mkdir -p "${log_dir}"
 
 for month in ${MONTHS//,/ }; do
     
-    date_start="${YEAR}${month}01"
-    date_end=$(date -d "${date_start} +1 month -1 day" +%Y%m%d)
+    date_start="20261031"
+    date_end="20261130"
+    #date_start="${YEAR}${month}01"
+    #date_end=$(date -d "${date_start} +1 month -1 day" +%Y%m%d)
 
     sbatch <<EOF
 #!/bin/bash -l

@@ -39,10 +39,10 @@ import pandas as pd
 # ===========================================================
 ACC = 24
 BASE_DATE_START = "20260901"
-BASE_DATE_END = "20260901"
+BASE_DATE_END = "20261031"
 BASE_TIME = 0
 STEPS = "24:360:24"
-FC_DATASETS = "ecpoint,ens,aifs_ens"
+FC_DATASETS = "aifs_ens"
 
 # ===========================================================
 # FUNCTIONS
